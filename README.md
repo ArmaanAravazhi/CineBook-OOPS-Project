@@ -1,6 +1,6 @@
 # CineBook - Movie Ticket Booking System
 
-Java Swing OOP project. Standard JDK only (no lambdas, streams, HashMap, enums, var, records).
+Java Swing OOP project. Standard JDK only.
 
 ## Structure
 ```
