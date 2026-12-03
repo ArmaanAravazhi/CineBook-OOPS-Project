@@ -1,0 +1,39 @@
+@startuml CineBook_Sequence
+actor Customer
+participant MainFrame
+participant SeatGridPanel
+participant SeatHoldThread
+participant Show
+participant BookingManager
+participant DiscountStrategy
+participant Booking
+participant FileHandler
+
+Customer -> SeatGridPanel : click seat
+SeatGridPanel -> Show : holdSeat(r,c)
+Show --> SeatGridPanel : true
+SeatGridPanel -> SeatHoldThread : new + start()
+activate SeatHoldThread
+note right: sleeps 60s, then\nreleaseSeat() if not confirmed
+
+Customer -> MainFrame : enter coupon, "Apply & Book"
+MainFrame -> BookingManager : validateCoupon(code)
+BookingManager --> MainFrame : DiscountStrategy
+MainFrame -> BookingManager : createBooking(user, showId, seats, strategy)
+loop each seat
+  BookingManager -> Show : confirmSeat(r,c)
+  BookingManager -> BookingManager : SeatFactory.createSeat()
+end
+BookingManager -> DiscountStrategy : applyDiscount(subtotal)
+DiscountStrategy --> BookingManager : discountAmount
+BookingManager -> Booking : new Booking(...)
+BookingManager -> FileHandler : saveShows(), saveBookings()
+BookingManager --> MainFrame : Booking
+MainFrame -> SeatGridPanel : clearSelectionAfterBooking()
+SeatGridPanel -> SeatHoldThread : interrupt()
+deactivate SeatHoldThread
+MainFrame -> FileHandler : exportTicket(booking)
+FileHandler -> Booking : exportToText()
+FileHandler --> MainFrame : ticket_<id>.txt
+MainFrame --> Customer : JOptionPane bill
+@enduml

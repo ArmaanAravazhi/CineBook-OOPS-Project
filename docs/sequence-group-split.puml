@@ -1,0 +1,46 @@
+@startuml CineBook_GroupSplit_Observer
+actor "user (Window 1)" as U1
+actor "user2 (Window 2)" as U2
+participant "MainFrame 1" as F1
+participant "SeatGridPanel 1" as P1
+participant "SeatGridPanel 2" as P2
+participant BookingManager
+participant Show
+participant GroupHoldThread
+participant DiscountStrategy
+participant FileHandler
+
+P1 -> BookingManager : addObserver(this)
+P2 -> BookingManager : addObserver(this)
+
+U1 -> F1 : select seats, "Create Group Split"
+F1 -> Show : validateNoOrphanSeats(seats)
+alt orphan seat would remain
+  Show --> F1 : OrphanSeatException
+  F1 --> U1 : JOptionPane warning
+else ok
+  F1 -> P1 : releaseAllHeld()
+  F1 -> BookingManager : createGroupSession(user, show, seats)
+  BookingManager -> Show : holdSeat(r,c) per seat
+  BookingManager -> GroupHoldThread : new + start() (90s)
+  BookingManager -> BookingManager : notifyObservers(showId)
+  BookingManager ..> P1 : onShowUpdated(showId)
+  BookingManager ..> P2 : onShowUpdated(showId)
+  P2 -> P2 : SwingUtilities.invokeLater(refresh) -> ORANGE
+  F1 --> U1 : code GRP-101
+end
+
+U2 -> BookingManager : findGroupSession("GRP-101")
+U2 -> BookingManager : validateCoupon(own code)
+BookingManager --> U2 : DiscountStrategy
+U2 -> BookingManager : payGroupSeat(user2, code, seat, strategy)
+BookingManager -> Show : confirmSeat(r,c)
+BookingManager -> DiscountStrategy : applyDiscount(seatPrice)
+BookingManager -> FileHandler : saveShows/Bookings, exportTicket()
+BookingManager -> BookingManager : notifyObservers(showId)
+BookingManager ..> P1 : onShowUpdated -> seat RED
+BookingManager ..> P2 : onShowUpdated -> seat RED
+
+GroupHoldThread -> Show : after 90s releaseSeat() for UNPAID seats only
+GroupHoldThread -> BookingManager : session.setActive(false); notifyObservers()
+@enduml

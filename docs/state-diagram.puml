@@ -1,0 +1,13 @@
+@startuml CineBook_State
+[*] --> Available
+Available --> Held : holdSeat() (click / Find Best Seats)
+Held --> Available : releaseSeat() / deselect / 60s timeout (SeatHoldThread)
+Held --> Booked : confirmSeat() (Apply & Book)
+Held --> GroupHeld : createGroupSession() (release + re-hold 90s)
+GroupHeld --> Booked : payGroupSeat() -> confirmSeat() (that seat only)
+GroupHeld --> Available : GroupHoldThread 90s (unpaid seats only)
+Available --> Booked : confirmSeat() (direct)
+Booked --> Cancelled : Booking.cancel()
+Cancelled --> Available : freeBookedSeat()
+note right of GroupHeld : ORANGE in every window\n(Observer refresh)
+@enduml

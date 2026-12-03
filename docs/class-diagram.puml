@@ -1,0 +1,169 @@
+@startuml CineBook_Class
+skinparam classAttributeIconSize 0
+hide empty members
+
+package cinebook.exception {
+  class SeatAlreadyBookedException
+  class OrphanSeatException
+  class InvalidCouponException
+  class ShowNotFoundException
+  Exception <|-- SeatAlreadyBookedException
+  Exception <|-- OrphanSeatException
+  Exception <|-- InvalidCouponException
+  Exception <|-- ShowNotFoundException
+}
+
+package cinebook.model {
+  interface Payable { +calculateTotal():double }
+  interface Cancellable { +calculateRefund():double\n+cancel() }
+  interface Exportable { +exportToText():String }
+  interface Cloneable
+
+  abstract class Seat {
+    #seatId:String {final}
+    #row:int
+    #col:int
+    #basePrice:double
+    {static} +REGULAR/PREMIUM/RECLINER
+    +{abstract} calculatePrice():double
+    +clone():Seat
+  }
+  class RegularSeat { 1.0x }
+  class PremiumSeat { 1.5x }
+  class ReclinerSeat { 2.2x }
+  class SeatFactory <<Factory>> {
+    {static} +createSeat(type,row,col):Seat
+  }
+  Cloneable <|.. Seat
+  Seat <|-- RegularSeat
+  Seat <|-- PremiumSeat
+  Seat <|-- ReclinerSeat
+  SeatFactory ..> Seat : creates
+
+  abstract class User {
+    #username; #password; #role
+    +{abstract} getDashboardTitle()
+  }
+  class Customer { -bookingIds:ArrayList<String> }
+  class Admin
+  User <|-- Customer
+  User <|-- Admin
+
+  class Movie { +compareTo(Movie) }
+  interface ShowObserver <<Observer>> { +onShowUpdated(showId:String) }
+  class SeatCluster {
+    -row:int
+    -startCol:int
+    -count:int
+    -centerDistance:double
+    +compareTo(SeatCluster)
+  }
+  Comparable <|.. SeatCluster
+  class GroupSession {
+    -groupCode:String
+    -groupSeats:ArrayList<Seat>
+    -paidSeatIds:ArrayList<String>
+    -organizer:String
+    -active:boolean
+  }
+  GroupSession "1" *-- "*" Seat
+  GroupSession "*" --> "1" Show
+  Comparable <|.. Movie
+  class Show {
+    -bookedSeats:boolean[][]
+    -heldSeats:boolean[][]
+    +holdSeat() {sync}
+    +releaseSeat() {sync}
+    +confirmSeat() {sync}
+    +freeBookedSeat() {sync}
+    +findBestCluster(n):SeatCluster {sync}
+    +validateNoOrphanSeats(seats) {sync}
+  }
+  Show ..> SeatCluster : creates/sorts
+  Show ..> OrphanSeatException : throws
+  class Theatre
+  class Booking {
+    +CONFIRMED/CANCELLED
+    -discountAmount; -taxRate; -status
+  }
+  Payable <|.. Booking
+  Cancellable <|.. Booking
+  Exportable <|.. Booking
+  Show "1" *-- "1" Movie
+  Theatre "1" o-- "*" Show
+  Booking "1" *-- "*" Seat
+  Booking "*" --> "1" Show
+}
+
+package cinebook.service {
+  interface DiscountStrategy <<Strategy>> { +applyDiscount(subtotal):double }
+  class FlatDiscount
+  class PercentDiscount
+  class NoDiscount
+  DiscountStrategy <|.. FlatDiscount
+  DiscountStrategy <|.. PercentDiscount
+  DiscountStrategy <|.. NoDiscount
+
+  class SeatHoldThread { +run() }
+  Thread <|-- SeatHoldThread
+  SeatHoldThread --> Show : releaseSeat()
+  class GroupHoldThread { +run() 90s }
+  Thread <|-- GroupHoldThread
+  GroupHoldThread --> GroupSession : unpaid only
+  GroupHoldThread --> Show : releaseSeat()
+  GroupHoldThread ..> BookingManager : notifyObservers()
+
+  class FileHandler {
+    {static} +saveMovies/Shows/Bookings()
+    {static} +loadMovies/Shows/Bookings()
+    {static} +exportTicket(Booking)
+  }
+  class BookingManager <<Singleton>> {
+    -{static} instance
+    +{static} getInstance()
+    +authenticate() +findShow()
+    +validateCoupon():DiscountStrategy
+    +createBooking() +cancelBooking()
+    +getUserBookings()
+    +addObserver()/removeObserver()
+    +notifyObservers(showId)
+    +createGroupSession() {sync}
+    +findGroupSession() {sync}
+    +payGroupSeat() {sync}
+  }
+  BookingManager "1" o-- "*" ShowObserver : observers
+  BookingManager "1" *-- "*" GroupSession
+  BookingManager ..> GroupHoldThread : starts
+  BookingManager ..> OrphanSeatException
+  BookingManager "1" *-- "*" Movie
+  BookingManager "1" *-- "*" Show
+  BookingManager "1" *-- "*" Booking
+  BookingManager "1" *-- "*" User
+  BookingManager ..> DiscountStrategy : returns
+  BookingManager ..> SeatFactory
+  BookingManager ..> FileHandler
+  BookingManager ..> SeatAlreadyBookedException
+  BookingManager ..> InvalidCouponException
+  BookingManager ..> ShowNotFoundException
+}
+
+package cinebook.gui {
+  class LoginDialog
+  class SeatGridPanel <<Observer>>
+  class AdminPanel
+  class MainFrame
+  JDialog <|-- LoginDialog
+  JPanel <|-- SeatGridPanel
+  ShowObserver <|.. SeatGridPanel
+  JPanel <|-- AdminPanel
+  JFrame <|-- MainFrame
+  MainFrame *-- SeatGridPanel
+  MainFrame *-- AdminPanel
+  MainFrame ..> LoginDialog
+  SeatGridPanel ..> SeatHoldThread
+  SeatGridPanel ..> Show
+  MainFrame ..> BookingManager
+  AdminPanel ..> BookingManager
+  LoginDialog ..> BookingManager
+}
+@enduml
